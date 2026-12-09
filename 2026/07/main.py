@@ -35,7 +35,6 @@ def main():
             break
         todo = next_todo
 
-
     while True:
         new_todo = reduce_duplicates(todo, locations)
         new_todo = try_solve(new_todo, locations)
@@ -56,16 +55,175 @@ def main():
         todo = new_todo
     print()
 
-    print(str(len(todo)) + " unsolved:")
-    for line in todo:
-        if line[3] == "from":
-            print(line)
-    for line in todo:
-        if line[2] == "between":
-            print(line)
+    relative_poses = build_relative_poses(todo)
+    for poses in relative_poses.items():
+        for pose in poses[1].items():
+            derived_line = poses[0] + " is " + str(pose[1]) + " from " + pose[0]
+            if derived_line.split(" ") not in todo:
+                print("Adding derived line: " + derived_line)
+                todo.append(derived_line.split(" "))
 
+    todo = sort_lines(todo)
+    while True:
+        changed = collapse_chains(todo)
+        new_todo = reduce_duplicates(todo, locations)
+        new_todo = try_solve(new_todo, locations)
+        new_todo = prune_dead_ends(new_todo, locations)
+        if not changed and len(new_todo) == len(todo):
+            break
+        todo = new_todo
+    print()
+
+    todo += find_derived_betweens(todo, relative_poses)
+
+    todo = sort_lines(todo)
+    while True:
+        changed = collapse_chains(todo)
+        new_todo = reduce_duplicates(todo, locations)
+        new_todo = try_solve(new_todo, locations)
+        new_todo = prune_dead_ends(new_todo, locations)
+        if not changed and len(new_todo) == len(todo):
+            break
+        todo = new_todo
+    print()
+
+    # list_connected(["X"], todo, locations)
+
+    print(str(len(todo)) + " unsolved:")
+    # for line in todo:
+    #     if line[3] == "from":
+    #         print(line)
+    # for line in todo:
+    #     if line[2] == "between":
+    #         print(line)
 
     print("Took " + str(time.perf_counter() - start_time) + " seconds")
+
+
+def find_derived_betweens(lines, relative_poses):
+    derived_lines = []
+    for line in lines:
+        if line[2] == "between":
+            id1 = line[0]
+            id2 = line[3]
+            id3 = line[5]
+            poses1 = relative_poses[id1]
+            poses2 = relative_poses[id2]
+            poses3 = relative_poses[id3]
+            for pose in find_shared_poses(poses1, poses2):
+                for derived_id in find_between_mid_edge(pose[1][0], pose[1][1], lines):
+                    raise Exception("Implement this.")
+            for pose in find_shared_poses(poses1, poses3):
+                for derived_id in find_between_mid_edge(pose[1][0], pose[1][1], lines):
+                    raise Exception("Implement this.")
+            for pose in find_shared_poses(poses2, poses3).items():
+                for derived_id in find_between_edge_edge(pose[1][0], pose[1][1], lines):
+                    derived_line = derived_id + " is " + invert(pose[0]) + " from " + id1
+                    print("derived line from betweens: " + derived_line)
+                    derived_lines.append(derived_line.split(" "))
+
+    return derived_lines
+
+
+def find_between_mid_edge(mid, edge, lines):
+    result = []
+    for line in lines:
+        if line[0] == mid and line[2] == "between":
+            if line[3] == edge:
+                result.append(line[5])
+            elif line[5] == edge:
+                result.append(line[3])
+    return result
+
+
+def find_between_edge_edge(edge1, edge2, lines):
+    result = []
+    for line in lines:
+        if line[2] == "between" and \
+                (line[3] == edge1 and line[5] == edge2 or line[3] == edge2 and line[5] == edge1):
+            result.append(line[0])
+    return result
+
+
+def find_shared_poses(l1, l2):
+    result = {}
+    for p1 in l1.items():
+        for p2 in l2.items():
+            if p1[1] == p2[1]:
+                result[p1[1]] = [p1[0], p2[0]]
+    return result
+
+
+def build_relative_poses(lines):
+
+    direct_connections = {}
+    for id in get_all_ids(lines):
+        direct_connections[id] = get_direct_connections(id, lines)
+
+    all_connections = {}
+    for id in get_all_ids(lines):
+        connections = copy.deepcopy(direct_connections[id])
+        queue = deque(direct_connections[id].keys())
+        while len(queue) > 0:
+            next_id = queue.popleft()
+            for conn in direct_connections[next_id].items():
+                if conn[0] not in connections:
+                    connections[conn[0]] = sum(connections.get(next_id), conn[1])
+                    queue.append(conn[0])
+
+        if id in connections:
+            connections.pop(id)
+        all_connections[id] = connections
+
+    return all_connections
+
+
+def get_all_ids(lines):
+    ids = set()
+    for line in lines:
+        for id in get_ids(line):
+            ids.add(id)
+    return ids
+
+
+def get_direct_connections(id, lines):
+    result = {}
+    for line in lines:
+        if line[3] == "from":
+            if line[0] == id:
+                result[line[4]] = line[2]
+            elif line[4] == id:
+                result[line[0]] = invert(line[2])
+    return result
+
+
+def list_connected(ids, lines, locations, depth=1):
+    if depth >= 10:
+        return
+    next_ids = set()
+    to_print = set()
+    for id in ids:
+        for line in find_all(id, lines):
+            cp = copy.deepcopy(line)
+            for i in range(len(cp)):
+                if cp[i] in locations:
+                    cp[i] = locations[cp[i]]
+            to_print.add(" ".join([str(x) for x in cp]))
+            for n in get_ids(cp):
+                if n != id:
+                    next_ids.add(n)
+    for p in to_print:
+        print(p)
+    print()
+    list_connected(next_ids, lines, locations, depth+1)
+
+
+def find_all(id, lines):
+    result = []
+    for line in lines:
+        if id in get_ids(line):
+            result.append(line)
+    return result
 
 
 def sort_lines(lines):
@@ -170,18 +328,6 @@ def invert(coords):
     return result
 
 
-
-def extract(id, lines):
-    x = None
-    new_lines = []
-    for line in lines:
-        if line[0] == id:
-            x = line
-        else:
-            new_lines.append(line)
-    return x, new_lines
-
-
 def replace_all(lines, id_from, id_to, element_from = None, element_to = None):
     new_lines = []
     altered_lines = []
@@ -203,7 +349,6 @@ def replace_all(lines, id_from, id_to, element_from = None, element_to = None):
         add_if_not_duplicate(altered_line, new_lines)
 
     return new_lines
-
 
 
 def add_if_not_duplicate(line, lines):
