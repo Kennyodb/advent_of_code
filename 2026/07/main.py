@@ -28,14 +28,7 @@ def main():
     todo = prune_disconnected_lines(todo)
 
     while len(todo) > 0:
-        next_todo = []
-        for line in todo:
-            solution = try_solve(line, locations)
-            if solution is not None:
-                locations[solution[0]] = solution[1]
-                print("solved: " + solution[0] + " = " + str(solution[1]))
-            else:
-                next_todo.append(line)
+        next_todo = try_solve(todo, locations)
         if len(next_todo) == len(todo):
             print("!!! DEAD END !!!")
             print()
@@ -44,19 +37,72 @@ def main():
 
 
     while True:
-        new_todo = reduce_duplicates(todo)
-        # new_todo = prune_dead_ends(new_todo, locations)
+        new_todo = reduce_duplicates(todo, locations)
+        new_todo = try_solve(new_todo, locations)
+        new_todo = prune_dead_ends(new_todo, locations)
         if len(new_todo) == len(todo):
             break
         todo = new_todo
     print()
 
+    todo = sort_lines(todo)
+    while True:
+        changed = collapse_chains(todo)
+        new_todo = reduce_duplicates(todo, locations)
+        new_todo = try_solve(new_todo, locations)
+        new_todo = prune_dead_ends(new_todo, locations)
+        if not changed and len(new_todo) == len(todo):
+            break
+        todo = new_todo
+    print()
+
     print(str(len(todo)) + " unsolved:")
-    # for line in todo:
-    #     print(line)
+    for line in todo:
+        if line[3] == "from":
+            print(line)
+    for line in todo:
+        if line[2] == "between":
+            print(line)
 
 
     print("Took " + str(time.perf_counter() - start_time) + " seconds")
+
+
+def sort_lines(lines):
+    for line in lines:
+        if line[3] == "from":
+            if line[0] > line[4]:
+                temp = line[0]
+                line[0] = line[4]
+                line[4] = temp
+                line[2] = invert(line[2])
+    return lines
+
+
+def collapse_chains(lines):
+    changed = False
+    for i in range(len(lines)):
+        for j in range(i+1, len(lines)):
+            line1 = lines[i]
+            line2 = lines[j]
+            if line1[3] == "from" and line2[3] == "from":
+                if line1[0] == line2[4]:
+                    print("Referring " + str(line2) + " to base off " + line1[4])
+                    line2[4] = line1[4]
+                    line2[2] = sum(line1[2], line2[2])
+                    changed = True
+                elif line2[0] == line1[4]:
+                    print("Referring " + str(line1) + " to base off " + line2[4])
+                    line1[4] = line2[4]
+                    line1[2] = sum(line1[2], line2[2])
+                    changed = True
+    return changed
+
+
+def sum(coords1, coords2):
+    c1 = parse_coords(coords1)
+    c2 = parse_coords(coords2)
+    return coords_to_string(c1[0] + c2[0], c1[1] + c2[1])
 
 
 def prune_dead_ends(lines, solved_ids):
@@ -67,35 +113,22 @@ def prune_dead_ends(lines, solved_ids):
 
     lines = copy.deepcopy(lines)
     for id, id_lines in counts.items():
-        if len(id_lines) == 1 and not id in solved_ids:
+        if id != "X" and len(id_lines) == 1 and not id in solved_ids:
             print("Pruning line: " + str(id_lines[0]))
             if id_lines[0] in lines:
                 lines.remove(id_lines[0])
     return lines
 
 
-
-def collapse_equal_ids(lines):
-    x, lines = extract("X", lines)
-    id1 = x[0]
-    id2 = x[3]
-    id3 = x[5]
-    for line in lines:
-        if line[2] == "between":
-            other_ids = get_ids(line)
-            if other_ids[1] == id2 and other_ids[2] == id3 \
-                    or other_ids[1] == id3 and other_ids[2] == id2:
-                print("Replacing all " + other_ids[0] + " with " + id1)
-                lines = replace_all(other_ids[0], id1, lines)
-    add_if_not_duplicate(x, lines)
-
-
-def reduce_duplicates(lines):
+def reduce_duplicates(lines, locations):
     for i in range(len(lines)):
         for j in range(i+1, len(lines)):
             to_replace = reduce(lines[i], lines[j])
             if to_replace is not None:
-                return replace_all(to_replace[0], to_replace[1], lines)
+                if to_replace[0] in locations:
+                    print(to_replace[1] + " is now also known - duplicate of " + to_replace[0])
+                    locations[to_replace[1]] = locations[to_replace[0]]
+                return replace_all(lines, to_replace[0], to_replace[1])
     return lines
 
 
@@ -116,9 +149,26 @@ def reduce(line1, line2):
             if ids1[2] == ids2[1]:
                 result = ids1[1], ids2[2]
 
+    if line1[3] == "from" and line2[3] == "from":
+        if line1[2] == line2[2]:
+            if line1[0] == line2[0]:
+                result = line1[4], line2[4]
+            if line1[4] == line2[4]:
+                result = line1[0], line2[0]
+
     if result is not None and result[0] == "X":
         return result[1], result[0]
     return result
+
+
+def invert(coords):
+    c = coords.index(',')
+    result = "-" if coords[0] == '+' else "+"
+    result += coords[1:c+1]
+    result += "-" if coords[c+1] == '+' else "+"
+    result += coords[c+2:]
+    return result
+
 
 
 def extract(id, lines):
@@ -132,7 +182,7 @@ def extract(id, lines):
     return x, new_lines
 
 
-def replace_all(id_from, id_to, lines):
+def replace_all(lines, id_from, id_to, element_from = None, element_to = None):
     new_lines = []
     altered_lines = []
     for line in lines:
@@ -140,6 +190,9 @@ def replace_all(id_from, id_to, lines):
         for i in range(len(line)):
             if line[i] == id_from:
                 line[i] = id_to
+                changed = True
+            if line[i] == element_from:
+                line[i] = element_to
                 changed = True
         if changed:
             altered_lines.append(line)
@@ -207,7 +260,20 @@ def get_ids(line):
         return [line[0], line[3], line[5]]
     return []
 
-def try_solve(line, locations):
+
+def try_solve(lines, locations):
+    remaining_lines = []
+    for line in lines:
+        solution = try_solve_line(line, locations)
+        if solution is not None:
+            locations[solution[0]] = solution[1]
+            print("solved: " + solution[0] + " = " + str(solution[1]))
+        else:
+            remaining_lines.append(line)
+    return remaining_lines
+
+
+def try_solve_line(line, locations):
     if line[3] == "from":
         p1 = locations.get(line[0])
         p2 = locations.get(line[4])
@@ -231,11 +297,20 @@ def try_solve(line, locations):
     return None
 
 
-
 def parse_coords(str):
     coords = str.split(",")
     return int(coords[0]), int(coords[1])
 
+
+def coords_to_string(x, y):
+    result = ""
+    if x >= 0:
+        result += "+"
+    result += str(x) + ","
+    if y >= 0:
+        result += "+"
+    result += str(y)
+    return result
 
 
 # Press the green button in the gutter to run the script.
