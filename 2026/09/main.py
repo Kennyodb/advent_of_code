@@ -9,64 +9,11 @@ def main():
     print('input:')
     print(input)
 
-    expected_board = [
-        list("F7F-.....7"),
-        list("|||F..|L.."),
-        list("..||FJL-.."),
-        list("...LJF-..J"),
-        list("L..7#L..-7"),
-        list("F..JF-.F7|"),
-        list("|F7#L..|||"),
-        list("|||F...JLJ"),
-        list("||||..---7"),
-        list("LJLJL----J")
-        ]
-
     board = []
     for line in input:
         board.append(list(line))
 
-    while True:
-        new_board = copy.deepcopy(board)
-        for y in range(len(board)):
-            for x in range(len(board[y])):
-                if board[y][x] != '.':
-                    continue
-                top = y > 0 and (board[y-1][x] == '|' or board[y-1][x] == '7' or board[y-1][x] == 'F')
-                left = x > 0 and (board[y][x-1] == '-' or board[y][x-1] == 'F' or board[y][x-1] == 'L')
-                bot = y < len(board)-1 and (board[y+1][x] == '|' or board[y+1][x] == 'J' or board[y+1][x] == 'L')
-                right = x < len(board[0])-1 and (board[y][x+1] == '-' or board[y][x+1] == '7' or board[y][x+1] == 'J')
-                could_top = top or y > 0 and board[y-1][x] == '.'
-                could_left = left or x > 0 and board[y][x-1] == '.'
-                could_bot = bot or y < len(board)-1 and board[y+1][x] == '.'
-                could_right = right or x < len(board[0])-1 and board[y][x+1] == '.'
-                if top and left:
-                    new_board[y][x] = 'J'
-                elif top and right:
-                    new_board[y][x] = 'L'
-                elif bot and left:
-                    new_board[y][x] = '7'
-                elif bot and right:
-                    new_board[y][x] = 'F'
-                elif top and bot:
-                    new_board[y][x] = '|'
-                elif left and right:
-                    new_board[y][x] = '-'
-                elif could_top and could_left and not (could_bot or could_right):
-                    new_board[y][x] = 'J'
-                elif could_top and could_right and not (could_bot or could_left):
-                    new_board[y][x] = 'L'
-                elif could_bot and could_left and not (could_top or could_right):
-                    new_board[y][x] = '7'
-                elif could_bot and could_right and not (could_top or could_left):
-                    new_board[y][x] = 'F'
-                elif could_top and could_bot and not (could_left or could_right):
-                    new_board[y][x] = '|'
-                elif could_left and could_right and not (could_top or could_bot):
-                    new_board[y][x] = '-'
-        if new_board == board:
-            break
-        board = new_board
+    board = deduce(board)
 
     for row in board:
         print(''.join(row))
@@ -74,6 +21,114 @@ def main():
     print(calculate_cost(board))
 
     print("Took " + str(time.perf_counter() - start_time) + " seconds")
+
+
+def deduce(board):
+    while True:
+        changed = False
+        for y in range(len(board)):
+            for x in range(len(board[y])):
+                if board[y][x] != '.':
+                    continue
+                opts = get_options(board, x, y)
+                if len(opts) == 1:
+                    board[y][x] = opts.pop()
+                    changed = True
+        if not changed:
+            return board
+
+
+def get_options(board, x, y):
+    above = get_above(board, x, y)
+    below = get_below(board, x, y)
+    left = get_left(board, x, y)
+    right = get_right(board, x, y)
+
+    must_above = above in ['|', 'F', '7']
+    must_below = below in ['|', 'L', 'J']
+    must_left = left in ['-', 'F', 'L']
+    must_right = right in ['-', '7', 'J']
+
+    if must_above and must_below:
+        return ['|']
+    elif must_above and must_left:
+        return ['J']
+    elif must_above and must_right:
+        return ['L']
+    elif must_below and must_left:
+        return ['7']
+    elif must_below and must_right:
+        return ['F']
+    elif must_left and must_right:
+        return ['-']
+
+    can_above = must_above or above == '.'
+    can_below = must_below or below == '.'
+    can_left = must_left or left == '.'
+    can_right = must_right or right == '.'
+
+    options = []
+
+    if must_above:
+        if can_left:
+            options.append('J')
+        if can_right:
+            options.append('L')
+        if can_below:
+            options.append('|')
+
+    elif must_below:
+        if can_left:
+            options.append('7')
+        if can_right:
+            options.append('F')
+        if can_above:
+            options.append('|')
+
+    elif must_left:
+        if can_above:
+            options.append('J')
+        if can_below:
+            options.append('7')
+        if can_right:
+            options.append('-')
+
+    elif must_right:
+        if can_above:
+            options.append('L')
+        if can_below:
+            options.append('F')
+        if can_left:
+            options.append('-')
+
+    else:
+        if can_above and can_left:
+            options.append('J')
+        if can_above and can_right:
+            options.append('L')
+        if can_above and can_below:
+            options.append('|')
+        if can_below and can_left:
+            options.append('7')
+        if can_below and can_right:
+            options.append('F')
+        if can_left and can_right:
+            options.append('-')
+
+    return options
+
+
+def get_above(board, x, y):
+    return '#' if y <= 0 else board[y-1][x]
+
+def get_below(board, x, y):
+    return '#' if y >= len(board) - 1 else board[y+1][x]
+
+def get_left(board, x, y):
+    return '#' if x <= 0 else board[y][x-1]
+
+def get_right(board, x, y):
+    return '#' if x >= len(board[0]) - 1 else board[y][x+1]
 
 
 def calculate_cost(board):
