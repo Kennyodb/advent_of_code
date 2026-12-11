@@ -10,8 +10,12 @@ solutions_found = [
     "DDDDRRUURUURRDRRDDLLLLDDRRRR", # 28
     "DDRDDDDRUUUUUURRDRRDRRDDLLDDRRDD", # 32
     "DDDDRRUUUURRRRRRRRDDLLDDRRRRRRDDLLLLLLDDDDDDRRUURRRRUURRDDRRDDDDLLDDRRDD", # 72
-    "DDRRDDLLDDRRRRUULLLLUURRDDDDLLLLDDRRDDDDDDDDDDLLUULLDDDDDUUUURDDDDDDDRRUURUURDDRDDRRUURRDDDDDDDDDDLLUUUUUULLDDLLLLDDLLDDRRDDDDRRRRUURRDDLLDDRUURRRDDDDRRDDRRDDLLLLDDLLUULLDDDUURDDDDDDDRRRRUUUURRRDDLLLLLLDDLUULDDRUURDDLLLLUUUULLLLDDDDDUUUURDDDDDRRRRDDLLDDLLDDDDRRDDDDLLDDRRDDRRRRDDRUUUUUULLUURDDRUURDDLLLLLLDDRUURDDRUULLLLLLDDLLUUUULDDDDLUUUULDDDDLLLUURDDRUULLUULDDLUULDDLUURDDRUULLUUUURDDDDRUUUURRUURRDDDDDDLLDDRRDDLLDDDDRRUURRUUUUUURRUURRDDDDLLDDDDRRDDLLDDRRRUUUURDDRDDRRDDRDDLLDDRRDDDDRRUUUUUURUUUUUURDDRUUUUUUUULLUURDDRUUUUUULLUURDDRUURUURDDRRDDLLDDDDRRDDDDLLDDDDRRRDDRDDRUURDDRUURRRUULLUULLUUUURRDDRRUURDDRUURDDRRDDLLLLDDRRDDRRDDLLDDDDRRDDDDDDRRDDLLLLLLUULLDDDDRRDDRRRRRR"
+    "?" * 475 # 475
 ]
+
+# 31 28 32 72 481 = 961938432 was too high
+# 31 28 32 72 475 = 949939200
+
 
 TEST = False
 def main():
@@ -44,8 +48,18 @@ def main():
     print('robots:' + str(input_robots))
     print('shelters:' + str(input_shelters))
 
-    result = 1
+    # for i in range(0, len(input_boards)):
+    #     all_distances = flood(input_boards[i], tuple(input_robots[i]))
+    #     solution = all_distances.get(tuple(input_shelters[i]))
+    #     print('solution ' + str(i) + ' (fwd): ' + str(solution))
+    all_distances = flood(input_boards[4], tuple(input_robots[4]))
+    solution4 = all_distances.get(tuple(input_shelters[4]))
+    print('solution 4: ' + str(solution4))
+
+    result = solution4
     for i, board in enumerate(input_boards):
+        if i == 4:
+            continue
         robots = input_robots[i]
         target_shelters = calculate_target_shelters(board, robots, input_shelters[i])
         ordered_shelters = [target_shelters.get(r) for r in robots]
@@ -60,6 +74,19 @@ def main():
     print('result:' + str(result))
 
     print("Took " + str(time.perf_counter() - start_time) + " seconds")
+
+
+def flood(board, start):
+    all_distances = {start: 0}
+    queue = deque([start])
+    while len(queue) > 0:
+        pos = queue.popleft()
+        distance = all_distances.get(pos)
+        for next_pos in get_neighbour_states(board, pos):
+            if not next_pos in all_distances:
+                all_distances[next_pos] = distance + 1
+                queue.append(next_pos)
+    return all_distances
 
 
 all_paths = []
