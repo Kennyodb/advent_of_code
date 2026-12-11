@@ -1,8 +1,13 @@
 import re, sys, os, copy, dataclasses, time, math, itertools
 from collections import deque
+from itertools import count
+
+
+target_shelters = {}
 
 TEST = False
 def main():
+    global target_shelters
     start_time = time.perf_counter()
     with open('../test_input' if TEST else '../input', 'r') as f:
         input = f.read().splitlines()
@@ -34,14 +39,49 @@ def main():
     result = 1
     for i, board in enumerate(input_boards):
         robots = input_robots[i]
-        shelters = input_shelters[i]
-        solution = solve2(board, tuple(robots), tuple(shelters))
-        print(solution)
-        result *= solution
+        target_shelters = calculate_target_shelters(board, robots, input_shelters[i])
+        ordered_shelters = [target_shelters.get(r) for r in robots]
+        paths = calculate_all_shortest_paths(board, robots)
+        solution = []
+        solve3(board, tuple(robots), tuple(ordered_shelters), "", paths, set(), solution)
+        result *= len(solution[0])
 
     print('result:' + str(result))
 
     print("Took " + str(time.perf_counter() - start_time) + " seconds")
+
+
+def solve3(board, robots, shelters, current_path, all_paths, visited, best_solution_found):
+    if robots == shelters:
+        if len(best_solution_found) == 0 or len(best_solution_found[0]) > len(current_path):
+            print("Found: " + current_path + " (" + str(len(current_path)) + ")")
+            best_solution_found.clear()
+            best_solution_found.append(current_path)
+        return
+    paths = [all_paths[i].get(r) for i, r in enumerate(robots)]
+    if len(best_solution_found) > 0:
+        longest_remaining_path = max([len(p) for p in paths])
+        if len(current_path) + longest_remaining_path >= len(best_solution_found[0]):
+            return
+    for dir in get_sorted_directions(paths):
+        next_robots = tuple([move_if_able(board, r, dir) for r in robots])
+        if not next_robots in visited:
+            visited.add(next_robots)
+            solve3(board, next_robots, shelters, current_path + dir, all_paths, visited, best_solution_found)
+            visited.remove(next_robots)
+
+
+def get_sorted_directions(paths):
+    dirs = [p[0] if len(p) > 0 else '' for p in paths]
+    counts = {
+        'U': dirs.count('U'),
+        'D': dirs.count('D'),
+        'L': dirs.count('L'),
+        'R': dirs.count('R')
+    }
+    sorted_dirs = ['U', 'D', 'L', 'R']
+    sorted_dirs.sort(key=lambda x: counts.get(x), reverse=True)
+    return sorted_dirs
 
 
 def solve2(board, robots, shelters):
@@ -76,6 +116,51 @@ def move_if_able(board, pos, direction):
     if direction == 'R':
         return (x+1, y) if board[y][x+1] != '#' else (x, y)
     raise Exception()
+
+
+def calculate_all_shortest_paths(board, robots):
+    all_shortest_paths = []
+    for i, robot in enumerate(robots):
+        target = target_shelters.get(robot)
+        paths = get_shortest_paths_to(board, target)
+        all_shortest_paths.append(paths)
+    return all_shortest_paths
+
+
+def get_shortest_paths_to(board, target):
+    shortest_paths = {target: ""}
+    queue = deque([target])
+    while len(queue) > 0:
+        x, y = queue.popleft()
+        path = shortest_paths.get((x, y))
+        for nb in get_walkable_neighbours(board, x, y):
+            if nb not in shortest_paths:
+                shortest_paths[nb] = get_dir(nb, (x,y)) + path
+                queue.append(nb)
+    return shortest_paths
+
+
+def get_dir(start, end):
+    if start[0] == end[0] - 1:
+        return 'R'
+    if start[0] == end[0] + 1:
+        return 'L'
+    if start[1] == end[1] - 1:
+        return 'D'
+    if start[1] == end[1] + 1:
+        return 'U'
+    raise Exception()
+
+
+def calculate_target_shelters(board, robots, shelters):
+    target_shelters = {}
+    traces = [get_reachable_squares(board, r) for r in robots]
+    for i, trace in enumerate(traces):
+        for shelter in shelters:
+            if shelter in trace:
+                print("Robot " + str(robots[i]) + " targets shelter " + str(shelter))
+                target_shelters[robots[i]] = shelter
+    return target_shelters
 
 
 def solve(board, robots, shelters):
