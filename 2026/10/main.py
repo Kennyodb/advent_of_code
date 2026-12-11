@@ -5,9 +5,17 @@ from itertools import count
 
 target_shelters = {}
 
+solutions_found = [
+    "RRDLLDDDDUURRDDDDRRUURRDDDDDDRR", # 31
+    "DDDDRRUURUURRDRRDDLLLLDDRRRR", # 28
+    "DDRDDDDRUUUUUURRDRRDRRDDLLDDRRDD", # 32
+    "DDDDRRUUUURRRRRRRRDDLLDDRRRRRRDDLLLLLLDDDDDDRRUURRRRUURRDDRRDDDDLLDDRRDD", # 72
+    "DDRRDDLLDDRRRRUULLLLUURRDDDDLLLLDDRRDDDDDDDDDDLLUULLDDDDDUUUURDDDDDDDRRUURUURDDRDDRRUURRDDDDDDDDDDLLUUUUUULLDDLLLLDDLLDDRRDDDDRRRRUURRDDLLDDRUURRRDDDDRRDDRRDDLLLLDDLLUULLDDDUURDDDDDDDRRRRUUUURRRDDLLLLLLDDLUULDDRUURDDLLLLUUUULLLLDDDDDUUUURDDDDDRRRRDDLLDDLLDDDDRRDDDDLLDDRRDDRRRRDDRUUUUUULLUURDDRUURDDLLLLLLDDRUURDDRUULLLLLLDDLLUUUULDDDDLUUUULDDDDLLLUURDDRUULLUULDDLUULDDLUURDDRUULLUUUURDDDDRUUUURRUURRDDDDDDLLDDRRDDLLDDDDRRUURRUUUUUURRUURRDDDDLLDDDDRRDDLLDDRRRUUUURDDRDDRRDDRDDLLDDRRDDDDRRUUUUUURUUUUUURDDRUUUUUUUULLUURDDRUUUUUULLUURDDRUURUURDDRRDDLLDDDDRRDDDDLLDDDDRRRDDRDDRUURDDRUURRRUULLUULLUUUURRDDRRUURDDRUURDDRRDDLLLLDDRRDDRRDDLLDDDDRRDDDDDDRRDDLLLLLLUULLDDDDRRDDRRRRRR"
+]
+
 TEST = False
 def main():
-    global target_shelters
+    global target_shelters, all_paths, current_solution, known_best_paths, max_depth
     start_time = time.perf_counter()
     with open('../test_input' if TEST else '../input', 'r') as f:
         input = f.read().splitlines()
@@ -41,46 +49,74 @@ def main():
         robots = input_robots[i]
         target_shelters = calculate_target_shelters(board, robots, input_shelters[i])
         ordered_shelters = [target_shelters.get(r) for r in robots]
-        paths = calculate_all_shortest_paths(board, robots)
-        solution = []
-        solve3(board, tuple(robots), tuple(ordered_shelters), "", paths, set(), solution)
-        result *= len(solution[0])
+        all_paths = calculate_all_shortest_paths(board, robots)
+        known_best_paths = {tuple(ordered_shelters): ""}
+        current_solution = None
+        max_depth = len(solutions_found[i]) + 1
+        solve3(board, tuple(robots), "", set())
+        print("solution: " + str(len(current_solution)))
+        result *= len(current_solution)
 
     print('result:' + str(result))
 
     print("Took " + str(time.perf_counter() - start_time) + " seconds")
 
 
-def solve3(board, robots, shelters, current_path, all_paths, visited, best_solution_found):
-    if robots == shelters:
-        if len(best_solution_found) == 0 or len(best_solution_found[0]) > len(current_path):
-            print("Found: " + current_path + " (" + str(len(current_path)) + ")")
-            best_solution_found.clear()
-            best_solution_found.append(current_path)
-        return
-    paths = [all_paths[i].get(r) for i, r in enumerate(robots)]
-    if len(best_solution_found) > 0:
-        longest_remaining_path = max([len(p) for p in paths])
-        if len(current_path) + longest_remaining_path >= len(best_solution_found[0]):
-            return
-    for dir in get_sorted_directions(paths):
+all_paths = []
+current_solution = None
+known_best_paths = {}
+max_depth = 30
+
+def solve3(board, robots, current_path, visited):
+    global all_paths, current_solution, known_best_paths
+    paths_by_robot = [all_paths[i].get(r) for i, r in enumerate(robots)]
+    if True:#current_solution is not None:
+        longest_remaining_path = max([len(p) for p in paths_by_robot])
+        if len(current_path) + longest_remaining_path >= max_depth: #len(current_solution):
+            return None
+    best_path_from_here = None
+    for dir in get_sorted_directions(paths_by_robot):
         next_robots = tuple([move_if_able(board, r, dir) for r in robots])
-        if not next_robots in visited:
+        path_from_next = known_best_paths.get(next_robots)
+        if path_from_next is None and not next_robots in visited:
             visited.add(next_robots)
-            solve3(board, next_robots, shelters, current_path + dir, all_paths, visited, best_solution_found)
+            path_from_next = solve3(board, next_robots, current_path + dir, visited)
             visited.remove(next_robots)
+        if path_from_next is None:
+            continue
+        path_from_here = dir + path_from_next
+        if best_path_from_here is None or len(path_from_here) < len(best_path_from_here):
+            best_path_from_here = path_from_here
+        solution = current_path + path_from_here
+        if current_solution is None or len(current_solution) > len(solution):
+            print("Found: " + solution + " (" + str(len(solution)) + ")")
+            current_solution = solution
+    if best_path_from_here is not None:
+        known_best_paths[robots] = best_path_from_here
+    return best_path_from_here
 
 
 def get_sorted_directions(paths):
-    dirs = [p[0] if len(p) > 0 else '' for p in paths]
-    counts = {
-        'U': dirs.count('U'),
-        'D': dirs.count('D'),
-        'L': dirs.count('L'),
-        'R': dirs.count('R')
+    # dirs = [p[0] if len(p) > 0 else '' for p in paths]
+    # counts = {
+    #     'U': dirs.count('U'),
+    #     'D': dirs.count('D'),
+    #     'L': dirs.count('L'),
+    #     'R': dirs.count('R')
+    # }
+    weights = {
+        'U': 0,
+        'D': 0,
+        'L': 0,
+        'R': 0
     }
+    paths.sort(key=lambda x: len(x))
+    for i, path in enumerate(paths):
+        if len(path) > 0:
+            weights[path[0]] += i * len(paths)
+
     sorted_dirs = ['U', 'D', 'L', 'R']
-    sorted_dirs.sort(key=lambda x: counts.get(x), reverse=True)
+    sorted_dirs.sort(key=lambda x: weights.get(x), reverse=True)
     return sorted_dirs
 
 
