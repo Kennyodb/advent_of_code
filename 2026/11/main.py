@@ -1,5 +1,6 @@
 import re, sys, os, copy, dataclasses, time, math, itertools
-
+from sortedcontainers import SortedSet
+from bisect import bisect_left, bisect_right
 
 TEST = False
 def main():
@@ -14,13 +15,10 @@ def main():
         acc = exec(acc, line)
     print(acc)
 
-    accs = {2026}
+    accs = SortedSet([2026])
     for i in range(len(input)-1, -1, -1):
-        new_accs = set()
-        for n in accs:
-            new_accs.update(reverse(n, input[i]))
-        accs = new_accs
-        print(len(accs))
+        accs = reverse(accs, input[i])
+        print(str(i) + " - " + str(len(accs)))
 
     print("Took " + str(time.perf_counter() - start_time) + " seconds")
 
@@ -29,26 +27,22 @@ def reverse(out, line):
     line = line.split(" ")
     number = int(line[4] if line[2] == "acc" else line[2])
     if line[3] == '+':
-        acc = out - number
+        applied = [n - number for n in out]
     else:
-        acc = number - out
+        applied = [number - n for n in out]
 
     if len(line) <= 5:
-        return [acc]
+        return SortedSet(applied)
 
     compare = int(line[8])
-    accs = []
     if line[7] == '<':
-        if acc < compare:
-            accs.append(acc)
-        if out >= compare:
-            accs.append(out)
-    else:
-        if acc > compare:
-            accs.append(acc)
-        if out <= compare:
-            accs.append(out)
-    return accs
+        i_applied = bisect_left(applied, compare)
+        i_out = bisect_left(out, compare)
+        return SortedSet(applied[:i_applied]).update(out[i_out:])
+
+    i_applied = bisect_right(applied, compare)
+    i_out = bisect_right(out, compare)
+    return SortedSet(out[:i_out]).update(applied[i_applied:])
 
 
 def exec(acc, line):
